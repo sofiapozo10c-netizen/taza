@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Galería Virtual</title>
+<style>
+body{margin:0;overflow:hidden;}
+#overlay{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,0.8);
+display:none;
+justify-content:center;
+align-items:center;
+}
+
+#overlay img{
+max-width:55%;
+max-height:55%;
+}
+
+#textOverlay{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,0.8);
+display:none;
+justify-content:center;
+align-items:center;
+z-index:20;
+}
+
+#textBox{
+background:white;
+color:black;
+padding:25px;
+max-width:500px;
+border-radius:15px;
+font-family:Georgia,serif;
+line-height:1.5;
+}
+</style>
+</head>
+<body>
+
+<div id="overlay" onclick="this.style.display='none'">
+<img id="fullImage">
+</div>
+
+<div id="textOverlay" onclick="this.style.display='none'">
+<div id="textBox"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128/examples/js/controls/PointerLockControls.js"></script>
+
+<script>
+let scene = new THREE.Scene();
+
+let camera = new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+let renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth,window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// luz (mejorada para evitar negro/gris raro)
+let ambient = new THREE.AmbientLight(0xffffff, 0.55);
+scene.add(ambient);
+
+// luz frontal
+let lightFront = new THREE.DirectionalLight(0xffffff, 0.35);
+lightFront.position.set(0, 8, 10);
+scene.add(lightFront);
+
+// luz trasera
+let lightBack = new THREE.DirectionalLight(0xffffff, 0.35);
+lightBack.position.set(0, 8, -10);
+scene.add(lightBack);
+
+// textura del techo
+const ceilingTexture = new THREE.TextureLoader().load("https://i.ibb.co/gF6kd7xp/8d4a800051ff651399978373f3b748b9.jpg");
+
+// techo (sin repetir, se estira al tamaño completo)
+let ceiling = new THREE.Mesh(
+    new THREE.PlaneGeometry(20,20),
+    new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        map: ceilingTexture,
+        side: THREE.DoubleSide
+    })
+);
+
+ceiling.position.y = 10;
+ceiling.rotation.x = Math.PI/2;
+scene.add(ceiling);
+
+// textura del piso
+const floorTexture = new THREE.TextureLoader().load("https://i.ibb.co/S7x5TYw8/1259f95eac992ecf1a72467e1ba632df.jpg");
+
+// hacer que se repita en vez de estirarse
+floorTexture.wrapS = THREE.RepeatWrapping;
+floorTexture.wrapT = THREE.RepeatWrapping;
+floorTexture.repeat.set(4, 4); 
+
+// piso
+let floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(20,20),
+    new THREE.MeshLambertMaterial({
+        color: 0xFFFFFF,
+        map: floorTexture
+    })
+);
+
+floor.rotation.x = -Math.PI/2;
+scene.add(floor);
+
+// paredes (sin textura)
+function createWall(x, y, z, rotY, color){
+let wall = new THREE.Mesh(
+    new THREE.PlaneGeometry(20,10),
+    new THREE.MeshLambertMaterial({
+        color: color,
+        side: THREE.DoubleSide
+    })
+);
+
+wall.position.set(x,y,z);
+wall.rotation.y = rotY;
+scene.add(wall);
+}
+createWall(0,5,-10,0,0x406968);
+createWall(0,5,10,Math.PI,0x406968);
+createWall(-10,5,0,Math.PI/2,0x406968);
+createWall(10,5,0,-Math.PI/2,0x406968);
+// cuadros
+let paintings = [];
+
+function createPainting(x,y,z,rotY,imageURL,width=3,height=3){
+let texture = new THREE.TextureLoader().load(imageURL);
+
+let painting = new THREE.Mesh(
+new THREE.PlaneGeometry(width,height),
+new THREE.MeshBasicMaterial({
+map:texture,
+transparent:true
+})
+);
+
+painting.position.set(x,y,z);
+painting.rotation.y = rotY;
+
+scene.add(painting);
+paintings.push(painting);
+}
+
+// marcos individuales
+function createFrame(x,y,z,rotY,frameURL,width,height){
+let texture = new THREE.TextureLoader().load(frameURL);
+
+let frame = new THREE.Mesh(
+new THREE.PlaneGeometry(width,height),
+new THREE.MeshBasicMaterial({
+map:texture,
+transparent:true
+})
+);
+
+frame.position.set(x,y,z);
+frame.rotation.y = rotY;
+
+scene.add(frame);
+}
+
+let stars = [];
+
+function createStar(x,y,z,rotY,imageURL,size,texto){
+let texture = new THREE.TextureLoader().load(imageURL);
+
+let star = new THREE.Mesh(
+new THREE.PlaneGeometry(size,size),
+new THREE.MeshBasicMaterial({
+map:texture,
+transparent:true
+})
+);
+
+star.position.set(x,y,z);
+star.rotation.y = rotY;
+star.userData.info = texto;
+
+scene.add(star);
+stars.push(star);
+}
+
+function createStaticPainting(x,y,z,rotY,imageURL,width=3,height=3){
+let texture = new THREE.TextureLoader().load(imageURL);
+
+let painting = new THREE.Mesh(
+new THREE.PlaneGeometry(width,height),
+new THREE.MeshBasicMaterial({
+map:texture,
+transparent:true,
+alphaTest: 0.5,
+side: THREE.DoubleSide
+})
+);
+
+painting.position.set(x,y,z);
+painting.rotation.y = rotY;
+
+scene.add(painting);
+}
+
+// OBRAS + MARCOS + ESTRELLAS
+
+// OBRAS + MARCOS + ESTRELLAS
+
+createPainting(-0.25,4.9,-9.9,0,
+"https://i.ibb.co/YFqrFx7T/1c36a1dfb45ee05acb83fbcdcd1bf827.jpg",
+3.5,5);
+createFrame(-0.25,4.9,-9.75,0,
+"https://i.ibb.co/tPhV409V/descarga-97-Photoroom.png",
+5,7);
+createStar(
+-0.25,1,-9.7,0,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1.1,
+"<h2>Correct option:</h2><p>Perfect Blue<br>(1997)</p><p>Follows a former pop idol who becomes an actress and begins to lose her sense of reality while facing obsession, identity struggles, and psychological terror. Its themes and visual ideas later influenced Black Swan.</p>"
+);
+createStaticPainting(-0.25, 8, -9.8, 0,
+"https://i.ibb.co/mCBs5D6T/transparent-Photoroom-68.png",
+10, 4);
+
+
+createPainting(-6.5,4.9,-9.9,0,
+"https://i.ibb.co/8gHDL09R/4eff89b250d9e80d9b03bed402459e5e.jpg",
+3,4.5);
+createFrame(-6.5,4.9,-9.75,0,
+"https://i.ibb.co/QFFbzTQR/20x24-Handmade-Navy-Blue-Baroque-Picture-Frame-Ornate-French-Colonial-Style-Etsy-Photoroom.png",
+4.5,6);
+createStar(-6.5,1,-9.7,0,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>Paprika.<br>(2006)</p><p>Set in a world where dreams can be entered through technology, it follows a therapist who uses her dream alter ego, Paprika, to stop chaos when the device is stolen.</p>"
+);
+
+createPainting(6,4.4,-9.9,0,
+"https://i.ibb.co/237dZVJ7/0a46d5803a49e0a14bcfc1f139b0f85e.jpg",
+2.75,4.20);
+createFrame(5.95,4.4,-9.85,0,
+"https://i.ibb.co/TqJgYZb9/transparent-Photoroom-65.png",
+4.5,6.50);
+createStar(6,1,-9.7,0,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>Millennium Actress<br>(2001)</p><p>Tells the life story of a retired actress as memories of her films and personal past blend together, creating a moving reflection on love, time, and cinema.</p>"
+);
+
+createPainting(0,4.4,9.9,Math.PI,
+"https://i.ibb.co/5hf0mXzn/6d9370457adb86cd00d1c5267df2b3f5.webp",
+3.5,5);
+createFrame(0.1,4.4,9.75,Math.PI,
+"https://i.ibb.co/tPhV409V/descarga-97-Photoroom.png",
+5,6.5);
+createStar(0,1,9.7,Math.PI,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>Across the Universe<br>(2007)</p><p>Follows a group of young people during the 1960s as love, war, and social change unfold through songs by The Beatles.</p>"
+);
+createStaticPainting(-0.25, 8, 9.8, Math.PI,
+"https://i.ibb.co/zhjgPjBt/transparent-Photoroom-69.png",
+10, 4);
+
+createPainting(5,4.4,9.9,Math.PI,
+"https://i.ibb.co/kgyp4g7Z/9fd11f43694578ef42cde3b0f2fa0824.jpg",
+3,4);
+createFrame(5,4.4,9.75,Math.PI,
+"https://i.ibb.co/ZRgL3Pp1/transparent-Photoroom-66.png",
+4.5,5.5);
+createStar(5,1,9.7,Math.PI,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Correct option:</h2><p>Mamma Mia!<br>(2008)</p><p>Set on a Greek island, it follows a young woman who secretly invites three men from her mother’s past to discover which one is her father before her wedding, while the story unfolds through songs by ABBA.</p>"
+);
+
+createPainting(-5,4.4,9.9,Math.PI,
+"https://i.ibb.co/YBxZn2QG/6726167b2b664462e39d4065bd8f74b2.jpg",
+3,4);
+createFrame(-4.96,4.4,9.75,Math.PI,
+"https://i.ibb.co/DfyYBLdg/transparent-Photoroom-67.png",
+4.2,5.2);
+createStar(-5,1,9.7,Math.PI,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>Moulin Rouge!<br>(2001)</p><p>Tells the tragic romance between a young writer and a cabaret star in Paris, blending love, jealousy, and extravagant musical performances.</p>"
+);
+
+createPainting(-9.9,4.9,0,Math.PI/2,
+"https://i.ibb.co/jvw6PNvc/4091589cba8b0f6dd7e41a63d11615d8.jpg",
+3,5);
+createFrame(-9.75,4.9,0,Math.PI/2,
+"https://i.ibb.co/S4PGjdPK/descarga-94-Photoroom.png",
+4.90,7.85);
+createStar(-9.7,1,0,Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>The Color Purple<br>(1985)</p><p>Tells the story of Celie, an African American woman in the early 20th century, as she endures abuse, separation, and hardship while finding her voice and strength.</p>"
+);
+createStaticPainting(-9.8, 8.3, 0, Math.PI / 2,
+"https://i.ibb.co/Hf7tDTh6/transparent-Photoroom-70.png",
+10, 4);
+
+createPainting(-9.9,4.4,5,Math.PI/2,
+"https://i.ibb.co/n8fWQc3v/13703fb0abc72b24f2b0bc10a063922e.jpg",
+3,5);
+createFrame(-9.75,4.4,5,Math.PI/2,
+"https://i.ibb.co/TqJgYZb9/transparent-Photoroom-65.png",
+4.5,6.5);
+createStar(-9.7,1,5,Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>A Raisin in the Sun<br>(1961)</p><p>Follows a Black family in Chicago as they face racial discrimination, financial struggles, and conflicting dreams after receiving an insurance payment.</p>"
+);
+
+createPainting(-9.9,4.9,-5.5,Math.PI/2,
+"https://i.ibb.co/d0F9CzhM/bfc4db68cfcad751ee874203c591e571.jpg",
+3.25,5.30);
+createFrame(-9.75,4.9,-5.5,Math.PI/2,
+"https://i.ibb.co/tw5PS4J6/Yotijay-Vintage-Photo-Frame-Decorative-Attractive-Antique-Picture-Frame-for-Office-Light-Green-Size.png",
+4.70,7.5);
+createStar(-9.7,1,-5.5,Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Correct option:</h2><p>Gone with the Wind<br>(1939)</p><p>Follows Scarlett O’Hara during the American Civil War and Reconstruction as she struggles to survive, protect her home, and navigate love and loss while her world collapses.</p>"
+);
+
+createPainting(9.9,4.4,0,-Math.PI/2,
+"https://i.ibb.co/tTDn7yN3/74adfe60db8cee228ef4c89ff8699064.jpg",
+3.5,5);
+createFrame(9.75,4.4,0,-Math.PI/2,
+"https://i.ibb.co/tPhV409V/descarga-97-Photoroom.png",
+5.3,6.5);
+createStar(9.7,1,0,-Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Correct option:</h2><p>Labyrinth<br>(1986)</p><p>Follows a teenage girl who enters a magical maze to rescue her baby brother from the Goblin King, played by David Bowie, who also performed the songs and was heavily involved in shaping the film’s unique style and atmosphere.</p>"
+);
+createStaticPainting(9.8, 8, 0, -Math.PI / 2,
+"https://i.ibb.co/xSJMsNz8/transparent-Photoroom-71.png",
+10, 4);
+
+createPainting(9.9,4.4,-5.5,-Math.PI/2,
+"https://i.ibb.co/VYCy5qmk/cd9c13b17c97833739cf4fe4abfd1481.jpg",
+3,4.5);
+createFrame(9.75,4.4,-5.5,-Math.PI/2,
+"https://i.ibb.co/QFFbzTQR/20x24-Handmade-Navy-Blue-Baroque-Picture-Frame-Ornate-French-Colonial-Style-Etsy-Photoroom.png",
+4.5,6);
+createStar(9.7,1,-5.5,-Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>The NeverEnding Story<br>(1984)</p><p>Tells the story of a boy who discovers a mysterious book and becomes part of a fantasy world that needs him to survive.</p>"
+);
+
+createPainting(9.9,5.0,5.5,-Math.PI/2,
+"https://i.ibb.co/Ldy1T8f4/69c7a95ac15c07604081e61199379fe1.jpg",
+3,4.5);
+createFrame(9.75,4.9,5.5,-Math.PI/2,
+"https://i.ibb.co/60sRtqFP/descarga-99-Photoroom.png",
+5,6.7);
+createStar(9.7,1,5.5,-Math.PI/2,
+"https://i.ibb.co/rGFxFW9g/3d-star-icon-Photoroom.png",
+1,
+"<h2>Incorrect option:</h2><p>Willow<br>(1988)</p><p>Follows a humble farmer who must protect a special child and help defeat an evil queen in a magical kingdom.</p>"
+);
+// controles
+let controls = new THREE.PointerLockControls(camera,document.body);
+
+renderer.domElement.addEventListener("click",()=>{
+controls.lock();
+});
+
+let move={
+forward:false,
+back:false,
+left:false,
+right:false
+};
+
+document.addEventListener("keydown",e=>{
+if(e.code==="KeyW") move.forward=true;
+if(e.code==="KeyS") move.back=true;
+if(e.code==="KeyA") move.left=true;
+if(e.code==="KeyD") move.right=true;
+});
+
+document.addEventListener("keyup",e=>{
+if(e.code==="KeyW") move.forward=false;
+if(e.code==="KeyS") move.back=false;
+if(e.code==="KeyA") move.left=false;
+if(e.code==="KeyD") move.right=false;
+});
+
+// click cuadros
+let raycaster = new THREE.Raycaster();
+let mouse = new THREE.Vector2();
+
+window.addEventListener("mousedown",(event)=>{
+
+mouse.x=(event.clientX/window.innerWidth)*2-1;
+mouse.y=-(event.clientY/window.innerHeight)*2+1;
+
+raycaster.setFromCamera(mouse,camera);
+
+// CLICK EN CUADROS
+let intersects = raycaster.intersectObjects(paintings);
+
+if(intersects.length>0){
+let clicked = intersects[0].object;
+
+document.getElementById("fullImage").src =
+clicked.material.map.image.currentSrc;
+
+document.getElementById("overlay").style.display="flex";
+return;
+}
+
+// CLICK EN ESTRELLAS
+let hitStar = raycaster.intersectObjects(stars);
+
+if(hitStar.length>0){
+let clicked = hitStar[0].object;
+
+document.getElementById("textBox").innerHTML =
+clicked.userData.info;
+
+document.getElementById("textOverlay").style.display="flex";
+return;
+}
+
+});
+
+// inicio
+camera.position.set(0,2,5);
+
+// animación
+function animate(){
+requestAnimationFrame(animate);
+
+let speed=0.1;
+
+if(move.forward) controls.moveForward(speed);
+if(move.back) controls.moveForward(-speed);
+if(move.left) controls.moveRight(-speed);
+if(move.right) controls.moveRight(speed);
+
+// girar estrellas
+stars.forEach(star=>{
+star.rotation.z += 0.02;
+});
+
+renderer.render(scene,camera);
+}
+
+animate();
+</script>
+
+</body>
+</html>
